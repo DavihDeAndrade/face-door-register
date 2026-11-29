@@ -15,10 +15,31 @@ The door ([face-door-raspberry](https://github.com/DavihDeAndrade/face-door-rasp
 | `DELETE` | `/api/faces?id=<id>` | |
 | `GET` | `/api/photo?id=<id>` | the JPEG |
 
-If `API_TOKEN` is set, every call needs `Authorization: Bearer <API_TOKEN>` (the page asks for it once).
+Every call needs `Authorization: Bearer <API_TOKEN>` (the page asks for it once and keeps it in the browser).
+On Vercel the token is **required**: without `API_TOKEN` all calls are refused, because a registered face opens the door.
+
+## Storage
+
+| Where | Names | Photos | Selected when |
+|---|---|---|---|
+| Vercel | Neon Postgres, table `faces` (created automatically) | **Private** Vercel Blob, streamed through `/api/photo` | `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` are set |
+| Docker / local | file name `DATA_DIR/faces/<id>--<name>.jpg` | same file | otherwise |
+
+## Deploy on Vercel
+
+Project `face-door-register` (region `gru1`), linked to this repo: `main` is production, other branches get previews.
+Resources connected only to this project:
+
+* Neon database `face-door-register-db` (Free plan) → `DATABASE_URL`
+* Private Blob store `face-door-register-photos` (gru1) → `BLOB_READ_WRITE_TOKEN`
+* `API_TOKEN` (sensitive) for Production and Preview
+
+Local run against those resources: `vercel env pull .env.local`, then `set -a; . ./.env.local; set +a; node server.js`.
 
 ## Run with Docker (local disk storage)
 
 ```bash
 docker compose up -d --build        # http://localhost:3000
 ```
+
+No npm install needed: the cloud libraries are only imported when the cloud variables are set.

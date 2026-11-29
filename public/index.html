@@ -13,7 +13,7 @@ main{max-width:720px;margin:0 auto;padding:24px 16px}
 h1{font-size:22px;margin:0 0 4px}p.sub{margin:0 0 20px;color:var(--mut)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
 label{display:block;font-weight:600;margin:0 0 6px}
-input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit}
+input[type=text],input[type=password]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit}
 .row{display:flex;gap:16px;align-items:center;margin-top:14px;flex-wrap:wrap}
 #pv{width:96px;height:96px;border-radius:10px;object-fit:cover;background:var(--line)}
 button,.btn{border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--acc);color:#fff}
@@ -35,6 +35,14 @@ input[type=file]{display:none}
 <h1>Door Faces</h1>
 <p class="sub">Register a person with one clear, front-facing photo. The door syncs automatically.</p>
 
+<form class="card" id="auth" hidden>
+  <label for="tok">Access token</label>
+  <div class="row" style="margin-top:0">
+    <input id="tok" type="password" autocomplete="current-password" required style="flex:1;min-width:0">
+    <button>Unlock</button>
+  </div>
+</form>
+
 <form class="card" id="f">
   <label for="name">Name</label>
   <input id="name" type="text" maxlength="60" required autocomplete="off" placeholder="e.g. Maria Silva">
@@ -44,23 +52,33 @@ input[type=file]{display:none}
     <input id="file" type="file" accept="image/*" capture="user">
     <button id="go" disabled>Register</button>
   </div>
-  <div id="msg"></div>
 </form>
+<div id="msg" style="margin:-8px 0 16px"></div>
 
 <ul id="list"></ul>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
 let photo = null;
-let token = localStorage.getItem('token') || '';
+let token = '';
+try { token = localStorage.getItem('token') || ''; } catch {}
+const auth = (h = {}) => ({ ...h, ...(token ? { Authorization: 'Bearer ' + token } : {}) });
+
+// inline token form (window.prompt() is blocked in some embedded browsers)
+$('#auth').onsubmit = (e) => {
+  e.preventDefault();
+  token = $('#tok').value.trim();
+  try { localStorage.setItem('token', token); } catch {}
+  $('#auth').hidden = true; $('#f').hidden = false;
+  load();
+};
 
 async function api(path, opt = {}) {
-  opt.headers = { ...(opt.headers || {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+  opt.headers = auth(opt.headers);
   const r = await fetch(path, opt);
   if (r.status === 401) {
-    token = prompt('Access token') || '';
-    localStorage.setItem('token', token);
-    if (token) return api(path, opt);
+    $('#auth').hidden = false; $('#f').hidden = true;
+    throw new Error(token ? 'Wrong access token.' : 'Enter the access token.');
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
@@ -107,14 +125,18 @@ $('#f').onsubmit = async (e) => {
 };
 
 async function load() {
-  const items = await api('/api/faces').catch((e) => (say(e.message, 1), []));
+  const items = await api('/api/faces').catch((e) => (say(e.message, 1), null));
+  if (!items) return;
   const ul = $('#list'); ul.textContent = '';
   if (!items.length) ul.innerHTML = '<p class="sub">No one registered yet.</p>';
   for (const p of items.reverse()) {
     const li = document.createElement('li');
-    const src = p.photoUrl + (token && p.photoUrl.startsWith('/') ? '&token=' + encodeURIComponent(token) : '');
-    li.innerHTML = '<img loading="lazy" alt=""><div><span></span><button title="Remove">✕</button></div>';
-    li.querySelector('img').src = src;
+    li.innerHTML = '<img alt=""><div><span></span><button title="Remove">✕</button></div>';
+    // photos are private: fetch with the token header instead of putting it in the URL
+    fetch(p.photoUrl, { headers: auth() })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => { if (b) li.querySelector('img').src = URL.createObjectURL(b); })
+      .catch(() => {});
     li.querySelector('span').textContent = p.name;
     // two-click confirm inline: window.confirm() is silently blocked in some embedded browsers
     const del = li.querySelector('button');

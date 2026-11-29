@@ -1,8 +1,11 @@
 {
-  "name": "door-register-app",
+  "name": "face-door-register",
   "private": true,
   "type": "module",
   "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "optionalDependencies": { "@vercel/blob": "^0.27.0" }
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^2.9.0"
+  }
 }
