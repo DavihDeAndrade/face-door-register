@@ -1,0 +1,16 @@
+services:
+  register:
+    build: .
+    image: door-register-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional shared secret. If set, the door app must use the same value.
+      API_TOKEN: ${API_TOKEN:-}
+    volumes:
+      - faces:/data
+    mem_limit: 96m
+
+volumes:
+  faces:
