@@ -4,6 +4,7 @@ import http from 'node:http';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { storageMode } from './lib/store.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -45,4 +46,4 @@ http
       if (res.statusCode === 500) console.error(e);
     }
   })
-  .listen(PORT, () => console.log(`register-app on :${PORT} (storage: ${process.env.BLOB_READ_WRITE_TOKEN ? 'vercel-blob' : 'local disk'})`));
+  .listen(PORT, () => console.log(`register-app on :${PORT} (storage: ${storageMode})`));
