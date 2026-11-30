@@ -31,7 +31,7 @@ http
       const m = /^\/api\/([a-z]+)$/.exec(url.pathname);
       if (m) {
         handlers[m[1]] ||= (await import(`./api/${m[1]}.js`)).default;
-        if (req.method === 'POST') req.body = await readBody(req);
+        if (req.method === 'POST' || req.method === 'PUT') req.body = await readBody(req);
         return await handlers[m[1]](req, res);
       }
       const rel = url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^([/\\])+/, '');

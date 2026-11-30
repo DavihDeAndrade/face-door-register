@@ -13,7 +13,11 @@ The door ([face-door-raspberry](https://github.com/DavihDeAndrade/face-door-rasp
 | `GET` | `/api/faces` | `[{id, name, createdAt, photoUrl, size}]` |
 | `POST` | `/api/faces` | `{name, photo: "data:image/jpeg;base64,..."}` |
 | `DELETE` | `/api/faces?id=<id>` | |
-| `GET` | `/api/photo?id=<id>` | the JPEG |
+| `GET` | `/api/photo?id=<id>` | the JPEG (registered or pending) |
+| `GET` | `/api/pending` | photos taken on the door's touchscreen, waiting for a name |
+| `POST` | `/api/pending` | `{photo}`, sent by the Pi |
+| `PUT` | `/api/pending?id=<id>` | `{name}`: registers the photo under that name |
+| `DELETE` | `/api/pending?id=<id>` | discards it |
 
 Every call needs `Authorization: Bearer <API_TOKEN>` (the page asks for it once and keeps it in the browser).
 On Vercel the token is **required**: without `API_TOKEN` all calls are refused, because a registered face opens the door.
@@ -22,8 +26,8 @@ On Vercel the token is **required**: without `API_TOKEN` all calls are refused, 
 
 | Where | Names | Photos | Selected when |
 |---|---|---|---|
-| Vercel | Neon Postgres, table `faces` (created automatically) | **Private** Vercel Blob, streamed through `/api/photo` | `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` are set |
-| Docker / local | file name `DATA_DIR/faces/<id>--<name>.jpg` | same file | otherwise |
+| Vercel | Neon Postgres, tables `faces` and `pending_photos` (created automatically) | **Private** Vercel Blob, streamed through `/api/photo` | `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` are set |
+| Docker / local | file name `DATA_DIR/faces/<id>--<name>.jpg`; pending: `DATA_DIR/pending/<id>.jpg` | same file | otherwise |
 
 ## Deploy on Vercel
 
