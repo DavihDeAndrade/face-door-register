@@ -27,6 +27,15 @@ li div{display:flex;justify-content:space-between;align-items:center;padding:8px
 li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 li button{background:transparent;color:var(--bad);padding:4px 8px;flex:none}
 li button.armed{background:var(--bad);color:#fff}
+#pend{margin-bottom:24px}#pend h2{font-size:16px;margin:0 0 4px}#pend p.sub{margin-bottom:12px}
+#pend ul{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+#pend li img{aspect-ratio:4/3}
+#pend form{display:flex;flex-direction:column;gap:8px;padding:10px}
+#pend form div{display:flex;gap:8px;padding:0}
+#pend form button{flex:1;padding:8px}
+#pend form button.ok{background:var(--acc);color:#fff}
+#pend form button.no{background:transparent;color:var(--bad);border:1px solid var(--line)}
+#pend form button.no.armed{background:var(--bad);color:#fff}
 input[type=file]{display:none}
 </style>
 </head>
@@ -55,6 +64,12 @@ input[type=file]{display:none}
 </form>
 <div id="msg" style="margin:-8px 0 16px"></div>
 
+<section id="pend" hidden>
+  <h2>Taken at the door</h2>
+  <p class="sub">Photos taken on the door's touchscreen. Give each one a name to register it, or discard it.</p>
+  <ul id="pending"></ul>
+</section>
+
 <ul id="list"></ul>
 </main>
 <script>
@@ -70,7 +85,7 @@ $('#auth').onsubmit = (e) => {
   token = $('#tok').value.trim();
   try { localStorage.setItem('token', token); } catch {}
   $('#auth').hidden = true; $('#f').hidden = false;
-  load();
+  load(); loadPending();
 };
 
 async function api(path, opt = {}) {
@@ -124,6 +139,62 @@ $('#f').onsubmit = async (e) => {
   } catch (err) { say(err.message, 1); $('#go').disabled = false; }
 };
 
+// two-click confirm inline: window.confirm() is silently blocked in some embedded browsers
+function twoClick(btn, label, action) {
+  let armed = 0;
+  const idle = btn.textContent;
+  btn.onclick = async (e) => {
+    e.preventDefault();
+    if (!armed) {
+      btn.textContent = label; btn.classList.add('armed');
+      armed = setTimeout(() => { armed = 0; btn.textContent = idle; btn.classList.remove('armed'); }, 3000);
+      return;
+    }
+    clearTimeout(armed); btn.disabled = true;
+    await action();
+  };
+}
+
+function showPhoto(img, url) {
+  // photos are private: fetch with the token header instead of putting it in the URL
+  fetch(url, { headers: auth() })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => { if (b) img.src = URL.createObjectURL(b); })
+    .catch(() => {});
+}
+
+let pendingIds = '';
+async function loadPending() {
+  const items = await api('/api/pending').catch(() => null);
+  if (!items) return;
+  const ids = items.map((p) => p.id).join();
+  if (ids === pendingIds) return; // unchanged: don't wipe a name being typed
+  pendingIds = ids;
+  const ul = $('#pending'); ul.textContent = '';
+  $('#pend').hidden = !items.length;
+  for (const p of items.reverse()) {
+    const li = document.createElement('li');
+    li.innerHTML = '<img alt=""><form><input type="text" maxlength="60" required placeholder="Name" autocomplete="off">' +
+      '<div><button class="ok">Save</button><button type="button" class="no">Discard</button></div></form>';
+    showPhoto(li.querySelector('img'), p.photoUrl);
+    li.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const name = li.querySelector('input').value;
+      try {
+        await api('/api/pending?id=' + p.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+        say('Registered ' + name + '.');
+      } catch (err) { say(err.message, 1); }
+      pendingIds = ''; loadPending(); load();
+    };
+    twoClick(li.querySelector('.no'), 'Discard?', async () => {
+      try { await api('/api/pending?id=' + p.id, { method: 'DELETE' }); say('Photo discarded.'); }
+      catch (err) { say(err.message, 1); }
+      pendingIds = ''; loadPending();
+    });
+    ul.append(li);
+  }
+}
+
 async function load() {
   const items = await api('/api/faces').catch((e) => (say(e.message, 1), null));
   if (!items) return;
@@ -133,10 +204,7 @@ async function load() {
     const li = document.createElement('li');
     li.innerHTML = '<img alt=""><div><span></span><button title="Remove">✕</button></div>';
     // photos are private: fetch with the token header instead of putting it in the URL
-    fetch(p.photoUrl, { headers: auth() })
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => { if (b) li.querySelector('img').src = URL.createObjectURL(b); })
-      .catch(() => {});
+    showPhoto(li.querySelector('img'), p.photoUrl);
     li.querySelector('span').textContent = p.name;
     // two-click confirm inline: window.confirm() is silently blocked in some embedded browsers
     const del = li.querySelector('button');
@@ -156,6 +224,8 @@ async function load() {
   }
 }
 load();
+loadPending();
+setInterval(() => { if (!document.hidden && $('#auth').hidden) loadPending(); }, 15000);
 </script>
 </body>
 </html>
